@@ -506,7 +506,7 @@ class Monitor(QMainWindow):
         visible=self.panel_buckets()
         icon_state=(tuple(visible),stale)
         if self.icon_state!=icon_state:
-            self.icon_state=icon_state; icon=icon_for(visible,stale); self.setWindowIcon(icon); self.tray.setIcon(icon)
+            self.icon_state=icon_state; icon=icon_for(visible,stale); self.tray.setIcon(icon)
         lines=[f'{b.group}: {b.window or b.name} {"disabled" if b.disabled else percent(b)}'+(f' · {countdown(b.reset,now)}' if b.reset else '') for b in visible]
         self.tray.setToolTip(('Stale / unavailable\n' if stale else '')+'\n'.join(lines) if lines else APP_NAME+' · no quota data')
         self.tray_summary.setText(panel_summary(visible,stale))
@@ -539,7 +539,7 @@ class Monitor(QMainWindow):
 def main():
     if '--version' in sys.argv:
         print(f'{APP_NAME} {VERSION}'); return 0
-    app=QApplication(sys.argv); app.setApplicationName(APP_NAME); app.setApplicationVersion(VERSION); app.setQuitOnLastWindowClosed(False)
+    app=QApplication(sys.argv); app.setApplicationName(APP_NAME); app.setApplicationVersion(VERSION); app.setDesktopFileName('gnome-ai-quota'); app.setWindowIcon(QIcon(str(Path(__file__).with_name('icon.svg')))); app.setQuitOnLastWindowClosed(False)
     folder=data_dir(); folder.mkdir(parents=True,exist_ok=True)
     runtime=QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation) or str(folder)
     name=str(Path(runtime)/f'gnome-ai-quota-{os.getuid()}.sock')
