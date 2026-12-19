@@ -2,6 +2,14 @@
 
 A local GNOME quota monitor for Antigravity CLI and ChatGPT signed-in Codex. It shows current allowance in a dashboard and, on GNOME Shell 45–50, a graphical panel. A tray indicator is used when the extension is unavailable. History is stored locally in SQLite for 90 days.
 
+## Screenshots
+
+These dashboard captures use illustrative quota values. They contain no account data.
+
+![Dashboard overview with provider logos and quota bars](screenshots/dashboard-overview.png)
+
+![Dashboard history chart](screenshots/dashboard-history.png)
+
 ## Install
 
 On Ubuntu, install the two quota sources you want to monitor: `agy` (Antigravity CLI) and/or `codex` (Codex CLI). Sign in to each with the relevant account. Then run from this repository:
@@ -22,7 +30,7 @@ If user extensions are globally disabled, run `gsettings set org.gnome.shell dis
 
 ## Use
 
-The dashboard offers meters, history strips, hybrid and text modes. Set **Refresh every** to 15–3600 seconds; the default is 60 seconds. The interval and display mode are saved in `~/.local/share/gnome-ai-quota/panel-settings.json`. Use **Refresh now** for an immediate update. The monitor queries each source locally using its own CLI and stores history in `~/.local/share/gnome-ai-quota/history.sqlite3`.
+The dashboard offers provider logos, meters, history strips, hybrid and text modes. Set **Refresh every** to 15–3600 seconds; the default is 60 seconds. The interval and display mode are saved in `~/.local/share/gnome-ai-quota/panel-settings.json`. Use **Refresh now** for an immediate update. The monitor queries each source locally using its own CLI and stores history in `~/.local/share/gnome-ai-quota/history.sqlite3`.
 
 Codex quota comes from the local `codex app-server` account rate limits. It requires ChatGPT sign-in to the Codex CLI; an API key alone does not expose ChatGPT allowance. The displayed windows are those returned by Codex, which may differ from ChatGPT's own Usage screen. Set `CODEX_BIN` to the absolute Codex executable path if the desktop session cannot find it.
 

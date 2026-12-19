@@ -23,6 +23,8 @@ mkdir -p "$app_dir" "$bin_dir" "$desktop_dir"
 for name in quota_core.py quota_monitor.py panel_indicator.py panel_visual.py codex_quota.py icon.svg; do
     if [[ "$src/$name" != "$app_dir/$name" ]]; then install -m 644 "$src/$name" "$app_dir/$name"; fi
 done
+mkdir -p "$app_dir/icons"
+install -m 644 "$src/gnome-extension/icons/"*.svg "$app_dir/icons/"
 # Generate a shell launcher and desktop entries with safely quoted paths.
 /usr/bin/python3 - "$app_dir" "$bin_dir" "$desktop_dir" "$autostart_dir" "${1:-}" <<'PY'
 import sys, shlex

@@ -65,6 +65,24 @@ def state_color(b):
     return '#35a875'
 
 
+def provider_logo(group):
+    name = group.lower()
+    brand = ('openai' if 'openai' in name or 'codex' in name else
+             'gemini' if 'gemini' in name else
+             'claude' if 'claude' in name else None)
+    if brand:
+        root = Path(__file__).parent
+        icon = root / 'icons' / f'{brand}.svg'
+        if not icon.is_file():
+            icon = root / 'gnome-extension' / 'icons' / f'{brand}.svg'
+        if icon.is_file():
+            pixmap = QPixmap(str(icon))
+            if not pixmap.isNull():
+                return pixmap.scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio,
+                                     Qt.TransformationMode.SmoothTransformation)
+    return None
+
+
 def icon_for(buckets, stale=False):
     pix = QPixmap(64,64); pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix); p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -142,6 +160,7 @@ class Monitor(QMainWindow):
         layout.addLayout(panel_controls)
         self.mode_select.currentIndexChanged.connect(self.change_display); self.hours_select.currentIndexChanged.connect(self.change_display)
         self.refresh_select.valueChanged.connect(self.change_refresh)
+        self.refresh_select.editingFinished.connect(self.finish_refresh_edit)
         self.tabs=QTabWidget(); layout.addWidget(self.tabs,1)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); self.cards=QWidget(); self.cards_layout=QVBoxLayout(self.cards); self.cards_layout.setContentsMargins(8,10,8,10); self.cards_layout.setSpacing(12); scroll.setWidget(self.cards); self.tabs.addTab(scroll,'Overview')
         hist=QWidget(); hl=QVBoxLayout(hist); controls=QHBoxLayout(); self.series_select=QComboBox(); self.range_select=QComboBox(); self.range_select.addItems(['24 hours','7 days','30 days','90 days']); self.range_select.setCurrentIndex(1); controls.addWidget(self.series_select,1); controls.addWidget(self.range_select); hl.addLayout(controls); self.chart=HistoryChart(); hl.addWidget(self.chart,1); hl.addWidget(muted(label('Successful observations only. Disabled buckets and long sampling gaps are not connected. History stays on this computer (90 days).',True))); self.tabs.addTab(hist,'History')
@@ -356,7 +375,11 @@ class Monitor(QMainWindow):
         for b in self.buckets: groups.setdefault(b.group,[]).append(b)
         if not groups: self.cards_layout.addWidget(label('No data yet. Sign in to the official CLI and click Refresh now.',True))
         for name,bs in groups.items():
-            frame=QFrame(); frame.setFrameShape(QFrame.Shape.StyledPanel); v=QVBoxLayout(frame); v.setContentsMargins(14,14,14,14); v.setSpacing(8); v.addWidget(bold(label(name),15))
+            frame=QFrame(); frame.setFrameShape(QFrame.Shape.StyledPanel); v=QVBoxLayout(frame); v.setContentsMargins(14,14,14,14); v.setSpacing(8)
+            heading=QHBoxLayout(); logo=provider_logo(name)
+            if logo:
+                mark=QLabel(); mark.setPixmap(logo); heading.addWidget(mark)
+            heading.addWidget(bold(label(name),15)); heading.addStretch(); v.addLayout(heading)
             if bs[0].group_description: v.addWidget(muted(label(bs[0].group_description,True)))
             for b in sorted(bs,key=lambda x: 0 if x.window=='weekly' else 1 if x.window=='5h' else 2):
                 row=QHBoxLayout(); row.addWidget(bold(label(b.name))); row.addStretch(); value=percent(b); row.addWidget(bold(label(('Disabled · ' if b.disabled else '')+value))); v.addLayout(row)
@@ -379,6 +402,10 @@ class Monitor(QMainWindow):
         self.poll.setInterval(value * 1000)
         try: atomic_json(self.folder/'panel-settings.json',{'mode':self.mode,'hours':self.hours,'refresh_seconds':value})
         except OSError: LOG.exception('Could not save refresh preference')
+
+    def finish_refresh_edit(self):
+        self.refresh_select.lineEdit().deselect()
+        self.refresh_select.clearFocus()
 
     def update_visual_panel(self, now, stale):
         ts=now.timestamp()
