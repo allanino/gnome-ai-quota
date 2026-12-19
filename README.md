@@ -12,10 +12,10 @@ chmod +x install.sh uninstall.sh
 ~/.local/bin/gnome-ai-quota
 ```
 
-The installer installs missing Ubuntu PyQt6 packages with `sudo apt-get` and attempts to install optional AppIndicator support. `--autostart` adds a user autostart entry. Without it, launch the app from your applications menu or run `~/.local/bin/gnome-ai-quota`. If the GNOME extension does not appear immediately, log out and back in, then run:
+The installer installs missing Ubuntu PyQt6 packages with `sudo apt-get` and attempts to install optional AppIndicator support. `--autostart` adds a user autostart entry. Without it, launch the app from your applications menu or run `~/.local/bin/gnome-ai-quota`. A newly installed GNOME extension may require a logout and login before Shell discovers it. The installer queues it to be enabled on the next login. After logging back in, check it with:
 
 ```bash
-gnome-extensions enable gnome-ai-quota@local
+gnome-extensions info gnome-ai-quota@local
 ```
 
 If user extensions are globally disabled, run `gsettings set org.gnome.shell disable-user-extensions false`. A GNOME Shell restart may also be necessary after installation.

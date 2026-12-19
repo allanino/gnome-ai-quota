@@ -61,8 +61,19 @@ if command -v gnome-shell >/dev/null && command -v gnome-extensions >/dev/null; 
         if gnome-extensions enable gnome-ai-quota@local 2>/dev/null; then
             echo 'GNOME graphical quota panel enabled. A logout/login may be needed for updated code.'
         else
-            echo 'GNOME graphical panel installed. Log out and back in, then run:'
-            echo '  gnome-extensions enable gnome-ai-quota@local'
+            # GNOME Shell on Wayland often does not discover a new extension until
+            # the next session. Queue its UUID so it loads after login.
+            /usr/bin/python3 - <<'PY'
+import ast
+import subprocess
+schema = 'org.gnome.shell'
+current = ast.literal_eval(subprocess.check_output(
+    ['gsettings', 'get', schema, 'enabled-extensions'], text=True).strip())
+if 'gnome-ai-quota@local' not in current:
+    current.append('gnome-ai-quota@local')
+    subprocess.run(['gsettings', 'set', schema, 'enabled-extensions', str(current)], check=True)
+PY
+            echo 'GNOME graphical panel queued. Log out and back in to load it.'
         fi ;;
       *) echo 'GNOME version outside the supported 45–50 range; retaining AppIndicator text mode.' ;;
     esac
