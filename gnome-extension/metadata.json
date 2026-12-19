@@ -1,0 +1,7 @@
+{
+  "uuid": "gnome-ai-quota@local",
+  "name": "GNOME AI Quota Panel",
+  "description": "Local quota meters and history strips for GNOME AI Quota",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "version": 2
+}
