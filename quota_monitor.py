@@ -15,10 +15,10 @@ from pathlib import Path
 from PyQt6.QtCore import Qt, QTimer, QProcess, QProcessEnvironment, QRectF, QPointF, QLockFile, QStandardPaths
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QPalette
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 from quota_core import History, countdown, data_dir, parse_usage, restored, panel_summary
-from panel_visual import MODES, HOURS, read_settings, read_refresh_seconds, atomic_json, panel_groups, graphical_active, source_label
+from panel_visual import MODES, HOURS, read_settings, read_refresh_seconds, read_provider_settings, atomic_json, panel_groups, graphical_active, source_label
 from codex_quota import decode_buckets, PREFIX
 
 UTC = timezone.utc
@@ -142,7 +142,7 @@ class HistoryChart(QWidget):
 class Monitor(QMainWindow):
     def __init__(self, history, start_hidden=False):
         super().__init__(); self.history=history; self.buckets=[]; self.ag_buckets=[]; self.codex_buckets=[]; self.codex_problem="Waiting for Codex"; self.codex_last_ok=None; self.last_ok=None; self.error=None; self.rows=[]; self.reset_attempts=set(); self.busy=False; self.quitting=False; self.icon_state=None; self.timed_out_flag=False
-        self.folder=data_dir(); self.mode,self.hours=read_settings(self.folder); self.refresh_seconds=read_refresh_seconds(self.folder); self.graphical=False; self.visual_cache=None; self.visual_groups=[]; self.last_publish=0
+        self.folder=data_dir(); self.mode,self.hours=read_settings(self.folder); self.refresh_seconds=read_refresh_seconds(self.folder); self.providers=read_provider_settings(self.folder); self.codex_problem='Waiting for Codex' if self.providers['codex']['enabled'] else 'Disabled'; self.graphical=False; self.visual_cache=None; self.visual_groups=[]; self.last_publish=0
         self.setWindowTitle(f'{APP_NAME} v{VERSION}'); self.resize(760,650); self.setMinimumSize(520,420)
         root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root); layout.setContentsMargins(20,18,20,16); layout.setSpacing(12)
         head=QHBoxLayout(); head.addWidget(bold(label(APP_NAME),19)); head.addStretch(); self.refresh_button=QPushButton('Refresh now'); self.refresh_button.clicked.connect(self.refresh); head.addWidget(self.refresh_button); layout.addLayout(head)
@@ -161,6 +161,20 @@ class Monitor(QMainWindow):
         self.mode_select.currentIndexChanged.connect(self.change_display); self.hours_select.currentIndexChanged.connect(self.change_display)
         self.refresh_select.valueChanged.connect(self.change_refresh)
         self.refresh_select.lineEdit().returnPressed.connect(self.finish_refresh_edit)
+        provider_controls=QGridLayout()
+        provider_controls.addWidget(label('Source'),0,0)
+        provider_controls.addWidget(label('Enabled'),0,1)
+        provider_controls.addWidget(label('Show in panel'),0,2)
+        self.provider_checks={}
+        for row,source in enumerate(('antigravity','codex'),1):
+            provider_controls.addWidget(label(source_label(source)),row,0)
+            enabled=QCheckBox(); enabled.setChecked(self.providers[source]['enabled'])
+            visible=QCheckBox(); visible.setChecked(self.providers[source]['show_in_panel'])
+            provider_controls.addWidget(enabled,row,1); provider_controls.addWidget(visible,row,2)
+            self.provider_checks[source]=(enabled,visible)
+            enabled.toggled.connect(lambda checked, name=source: self.change_provider(name, 'enabled', checked))
+            visible.toggled.connect(lambda checked, name=source: self.change_provider(name, 'show_in_panel', checked))
+        layout.addLayout(provider_controls)
         self.tabs=QTabWidget(); layout.addWidget(self.tabs,1)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); self.cards=QWidget(); self.cards_layout=QVBoxLayout(self.cards); self.cards_layout.setContentsMargins(8,10,8,10); self.cards_layout.setSpacing(12); scroll.setWidget(self.cards); self.tabs.addTab(scroll,'Overview')
         hist=QWidget(); hl=QVBoxLayout(hist); controls=QHBoxLayout(); self.series_select=QComboBox(); self.range_select=QComboBox(); self.range_select.addItems(['24 hours','7 days','30 days','90 days']); self.range_select.setCurrentIndex(1); controls.addWidget(self.series_select,1); controls.addWidget(self.range_select); hl.addLayout(controls); self.chart=HistoryChart(); hl.addWidget(self.chart,1); hl.addWidget(muted(label('Successful observations only. Disabled buckets and long sampling gaps are not connected. History stays on this computer (90 days).',True))); self.tabs.addTab(hist,'History')
@@ -277,7 +291,7 @@ class Monitor(QMainWindow):
         self.busy=value; self.refresh_button.setEnabled(not value); self.tray_refresh.setEnabled(not value)
 
     def refresh_codex(self):
-        if self.quitting or self.codex_process.state()!=QProcess.ProcessState.NotRunning: return
+        if self.quitting or not self.providers['codex']['enabled'] or self.codex_process.state()!=QProcess.ProcessState.NotRunning: return
         self.codex_process.setProgram(sys.executable)
         self.codex_process.setArguments([str(Path(__file__).with_name('codex_quota.py'))])
         self.codex_timeout.start(30_000); self.codex_process.start()
@@ -298,7 +312,7 @@ class Monitor(QMainWindow):
 
     def codex_finished(self,code,status):
         self.codex_timeout.stop()
-        if self.quitting: return
+        if self.quitting or not self.providers['codex']['enabled']: return
         try:
             data=json.loads(bytes(self.codex_process.readAllStandardOutput()))
             if not data.get('ok'):
@@ -323,7 +337,7 @@ class Monitor(QMainWindow):
     def refresh(self):
         if self.quitting: return
         self.refresh_codex()
-        if self.busy: return
+        if not self.providers['antigravity']['enabled'] or self.busy: return
         cli=os.environ.get('AGY_BIN') or shutil.which('agy')
         if not cli:
             for candidate in (Path.home()/'.local/bin/agy',Path.home()/'.local/share/agy/bin/agy'):
@@ -344,7 +358,7 @@ class Monitor(QMainWindow):
 
     def finished(self,code,exit_status):
         self.timeout.stop()
-        if self.quitting: return
+        if self.quitting or not self.providers['antigravity']['enabled']: return
         raw=bytes(self.process.readAllStandardOutput()).decode('utf-8','replace'); self.process.readAllStandardError()
         if code or exit_status!=QProcess.ExitStatus.NormalExit:
             self.failed('CLI timed out after 30 seconds. Check agy usage --json in a terminal.' if self.timed_out_flag else f'CLI exited with code {code}. Run agy usage --json in a terminal.'); return
@@ -373,7 +387,7 @@ class Monitor(QMainWindow):
         self.rows=[]
         groups={}
         for b in self.buckets: groups.setdefault((b.source,b.group),[]).append(b)
-        if not groups: self.cards_layout.addWidget(label('No data yet. Sign in to the official CLI and click Refresh now.',True))
+        if not groups: self.cards_layout.addWidget(label('All sources are disabled.' if not any(p['enabled'] for p in self.providers.values()) else 'No data yet. Check source sign-in and click Refresh now.',True))
         last_source=None
         for (source,name),bs in groups.items():
             if source!=last_source:
@@ -394,17 +408,47 @@ class Monitor(QMainWindow):
             self.cards_layout.addWidget(frame)
         self.cards_layout.addStretch(1)
 
+    def preferences(self):
+        return {'mode':self.mode,'hours':self.hours,'refresh_seconds':self.refresh_seconds,
+                'providers':self.providers}
+
+    def panel_buckets(self):
+        return [b for b in self.buckets if self.providers.get(b.source, {}).get('show_in_panel', True)]
+
+    def change_provider(self, source, setting, checked):
+        self.providers[source][setting]=checked
+        try: atomic_json(self.folder/'panel-settings.json',self.preferences())
+        except OSError: LOG.exception('Could not save provider preferences')
+        if setting=='enabled':
+            if not checked:
+                if source=='antigravity':
+                    self.ag_buckets=[]; self.error=None; self.last_ok=None
+                    if self.process.state()!=QProcess.ProcessState.NotRunning: self.process.kill()
+                    self.timeout.stop(); self.set_busy(False)
+                    self.status.setText('Antigravity disabled')
+                else:
+                    self.codex_buckets=[]; self.codex_problem='Disabled'; self.codex_last_ok=None
+                    if self.codex_process.state()!=QProcess.ProcessState.NotRunning: self.codex_process.kill()
+                    self.codex_timeout.stop()
+                self.buckets=self.ag_buckets+self.codex_buckets
+                self.rebuild_cards(); self.tick()
+            else:
+                if source=='codex': self.codex_problem='Waiting for Codex'
+                self.refresh()
+        else:
+            self.visual_cache=None; self.last_publish=0; self.tick()
+
     def change_display(self,*_):
         self.mode=self.mode_select.currentData(); self.hours=self.hours_select.currentData()
         self.hours_select.setEnabled(self.mode=='sparklines')
-        try: atomic_json(self.folder/'panel-settings.json',{'mode':self.mode,'hours':self.hours,'refresh_seconds':self.refresh_seconds})
+        try: atomic_json(self.folder/'panel-settings.json',self.preferences())
         except OSError: LOG.exception('Could not save panel preferences')
         self.last_publish=0; self.visual_cache=None; self.tick()
 
     def change_refresh(self, value):
         self.refresh_seconds=value
         self.poll.setInterval(value * 1000)
-        try: atomic_json(self.folder/'panel-settings.json',{'mode':self.mode,'hours':self.hours,'refresh_seconds':value})
+        try: atomic_json(self.folder/'panel-settings.json',self.preferences())
         except OSError: LOG.exception('Could not save refresh preference')
 
     def finish_refresh_edit(self):
@@ -414,16 +458,17 @@ class Monitor(QMainWindow):
     def update_visual_panel(self, now, stale):
         ts=now.timestamp()
         # Publish independently of panel availability; GNOME can attach at any time.
-        cache=(tuple(self.buckets),self.mode,self.hours,self.last_ok,stale)
+        visible=self.panel_buckets()
+        cache=(tuple(visible),self.mode,self.hours,self.last_ok,stale)
         if cache!=self.visual_cache or ts-self.last_publish>=5:
             try:
                 if cache!=self.visual_cache:
-                    self.visual_groups=panel_groups(self.buckets,self.history,ts,self.hours)
+                    self.visual_groups=panel_groups(visible,self.history,ts,self.hours)
                     self.visual_cache=cache
                 atomic_json(self.folder/'panel-state.json',{'mode':'text' if os.environ.get('AGQ_ICON_ONLY') else self.mode,'hours':self.hours,'groups':self.visual_groups,'stale':stale,'published':ts})
                 self.last_publish=ts
             except (OSError,ValueError,sqlite3.Error): LOG.exception('Could not publish panel state')
-        active=self.mode!='text' and bool(self.buckets) and graphical_active(self.folder,ts) and not os.environ.get('AGQ_ICON_ONLY')
+        active=self.mode!='text' and bool(visible) and graphical_active(self.folder,ts) and not os.environ.get('AGQ_ICON_ONLY')
         if active!=self.graphical:
             self.graphical=active
             if active:
@@ -451,28 +496,30 @@ class Monitor(QMainWindow):
             self.codex_status.setText('Codex / ChatGPT: last read '+self.codex_last_ok.astimezone().strftime('%H:%M:%S'))
         self.panel_status.setText('Panel: GNOME graphics active' if self.graphical else 'Panel: native text indicator active'+(' (graphics unavailable)' if self.mode!='text' else '') if self.panel_ready else 'Panel: '+self.panel_problem)
         if not self.busy:
-            if age is None: status=self.error or 'Waiting for official CLI…'
+            if not self.providers['antigravity']['enabled']: status='Antigravity disabled'
+            elif age is None: status=self.error or 'Waiting for official CLI…'
             else:
                 status=f'Last successful refresh: {self.last_ok.astimezone().strftime("%H:%M:%S")} · {int(max(0,age))//60}m ago'
                 if stale: status+=' · stale / warning'
                 if self.error: status+=' · '+self.error
             self.status.setText(status)
-        icon_state=(tuple(self.buckets),stale)
+        visible=self.panel_buckets()
+        icon_state=(tuple(visible),stale)
         if self.icon_state!=icon_state:
-            self.icon_state=icon_state; icon=icon_for(self.buckets,stale); self.setWindowIcon(icon); self.tray.setIcon(icon)
-        lines=[f'{b.group}: {b.window or b.name} {"disabled" if b.disabled else percent(b)}'+(f' · {countdown(b.reset,now)}' if b.reset else '') for b in self.buckets]
+            self.icon_state=icon_state; icon=icon_for(visible,stale); self.setWindowIcon(icon); self.tray.setIcon(icon)
+        lines=[f'{b.group}: {b.window or b.name} {"disabled" if b.disabled else percent(b)}'+(f' · {countdown(b.reset,now)}' if b.reset else '') for b in visible]
         self.tray.setToolTip(('Stale / unavailable\n' if stale else '')+'\n'.join(lines) if lines else APP_NAME+' · no quota data')
-        self.tray_summary.setText(panel_summary(self.buckets,stale))
+        self.tray_summary.setText(panel_summary(visible,stale))
         if self.panel_ready:
             panel_lines=[]
             if stale: panel_lines.append('Warning: quota data stale or unavailable')
             panel_lines.append('Weekly / 5-hour remaining')
-            for b in self.buckets:
+            for b in visible:
                 window={'weekly':'Weekly','5h':'5-hour'}.get(b.window,b.name)
                 value='Disabled' if b.disabled else percent(b)
                 reset=' · resets '+b.reset.astimezone().strftime('%a %H:%M') if b.reset and not b.disabled else ''
                 panel_lines.append(f'{b.group} · {window}: {value}{reset}')
-            data=json.dumps({'label':panel_summary(self.buckets,stale),'lines':panel_lines},ensure_ascii=False)
+            data=json.dumps({'label':panel_summary(visible,stale),'lines':panel_lines},ensure_ascii=False)
             if data!=self.panel_last:
                 self.panel_last=data; self.panel.write((data+'\n').encode('utf-8'))
         if not self.busy:

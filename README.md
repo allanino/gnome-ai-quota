@@ -30,7 +30,7 @@ If user extensions are globally disabled, run `gsettings set org.gnome.shell dis
 
 ## Use
 
-The dashboard groups quotas by source (Antigravity and Codex), with provider logos, meters, history strips, hybrid and text modes. The GNOME panel labels each source once before its model logos and meters. Set **Refresh every** to 15–3600 seconds; the default is 60 seconds. The interval and display mode are saved in `~/.local/share/gnome-ai-quota/panel-settings.json`. Use **Refresh now** for an immediate update. The monitor queries each source locally using its own CLI and stores history in `~/.local/share/gnome-ai-quota/history.sqlite3`.
+The dashboard groups quotas by source (Antigravity and Codex), with provider logos, meters, history strips, hybrid and text modes. The GNOME panel labels each source once before its model logos and meters. Set **Refresh every** to 15–3600 seconds; the default is 60 seconds. Use **Enabled** to stop querying a source, or **Show in panel** to hide its meters while keeping its dashboard data and history. These choices, the interval, and display mode are saved in `~/.local/share/gnome-ai-quota/panel-settings.json`. Use **Refresh now** for an immediate update. The monitor queries each source locally using its own CLI and stores history in `~/.local/share/gnome-ai-quota/history.sqlite3`.
 
 Codex quota comes from the local `codex app-server` account rate limits. It requires ChatGPT sign-in to the Codex CLI; an API key alone does not expose ChatGPT allowance. The displayed windows are those returned by Codex, which may differ from ChatGPT's own Usage screen. Set `CODEX_BIN` to the absolute Codex executable path if the desktop session cannot find it.
 

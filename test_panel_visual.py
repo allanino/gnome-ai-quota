@@ -5,7 +5,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 from quota_core import History,parse_usage
-from panel_visual import history_bins,panel_groups,read_settings,atomic_json,graphical_active
+from panel_visual import history_bins,panel_groups,read_settings,read_provider_settings,atomic_json,graphical_active
 from test_quota_core import FIXTURE
 
 class VisualTests(unittest.TestCase):
@@ -37,6 +37,10 @@ class VisualTests(unittest.TestCase):
             self.assertEqual(read_settings(p),('sparklines',24))
             atomic_json(p/'panel-settings.json',{'mode':'broken','hours':0})
             self.assertEqual(read_settings(p),('meters',6))
+            self.assertTrue(read_provider_settings(p)['codex']['show_in_panel'])
+            atomic_json(p/'panel-settings.json',{'providers':{'codex':{'enabled':False,'show_in_panel':False}}})
+            self.assertEqual(read_provider_settings(p)['codex'],{'enabled':False,'show_in_panel':False})
+            self.assertTrue(read_provider_settings(p)['antigravity']['enabled'])
     def test_heartbeat(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); self.assertFalse(graphical_active(p,100))

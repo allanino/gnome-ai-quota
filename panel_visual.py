@@ -16,6 +16,21 @@ def read_refresh_seconds(folder):
         return DEFAULT_REFRESH_SECONDS
 
 
+PROVIDERS = ('antigravity', 'codex')
+
+
+def read_provider_settings(folder):
+    try:
+        saved = json.loads((folder / 'panel-settings.json').read_text()).get('providers', {})
+    except (OSError, ValueError, AttributeError):
+        saved = {}
+    if not isinstance(saved, dict):
+        saved = {}
+    return {source: {'enabled': (saved.get(source) if isinstance(saved.get(source), dict) else {}).get('enabled', True) is not False,
+                     'show_in_panel': (saved.get(source) if isinstance(saved.get(source), dict) else {}).get('show_in_panel', True) is not False}
+            for source in PROVIDERS}
+
+
 def read_settings(folder):
     try:
         data = json.loads((folder / 'panel-settings.json').read_text())
