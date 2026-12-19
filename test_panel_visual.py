@@ -19,11 +19,17 @@ class VisualTests(unittest.TestCase):
             h=History(Path(d)/'history.sqlite3'); b=parse_usage(json.dumps(FIXTURE)); now=2_000_000_000
             h.record(b,now)
             groups=panel_groups([b[1],b[0],b[2]],h,now,6)
+            self.assertEqual(groups[0]['source'], 'antigravity')
+            self.assertEqual(groups[0]['source_label'], 'Antigravity')
             self.assertEqual([c['window'] for c in groups[0]['cells']],['weekly','5h'])
             self.assertEqual(groups[0]['cells'][0]['history'][-1],0)
             self.assertTrue(groups[0]['cells'][1]['disabled'])
             self.assertIsNone(groups[0]['cells'][1]['history'][-1])
             self.assertIsNone(groups[1]['cells'][1]['fraction']);h.close()
+    def test_codex_source(self):
+        from panel_visual import source_label
+        self.assertEqual(source_label('codex'), 'Codex')
+        self.assertEqual(source_label('claude-code'), 'Claude Code')
     def test_preferences(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); self.assertEqual(read_settings(p),('meters',6))

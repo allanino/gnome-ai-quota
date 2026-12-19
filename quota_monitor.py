@@ -18,7 +18,7 @@ from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 from quota_core import History, countdown, data_dir, parse_usage, restored, panel_summary
-from panel_visual import MODES, HOURS, read_settings, read_refresh_seconds, atomic_json, panel_groups, graphical_active
+from panel_visual import MODES, HOURS, read_settings, read_refresh_seconds, atomic_json, panel_groups, graphical_active, source_label
 from codex_quota import decode_buckets, PREFIX
 
 UTC = timezone.utc
@@ -372,9 +372,13 @@ class Monitor(QMainWindow):
             if widget: widget.deleteLater()
         self.rows=[]
         groups={}
-        for b in self.buckets: groups.setdefault(b.group,[]).append(b)
+        for b in self.buckets: groups.setdefault((b.source,b.group),[]).append(b)
         if not groups: self.cards_layout.addWidget(label('No data yet. Sign in to the official CLI and click Refresh now.',True))
-        for name,bs in groups.items():
+        last_source=None
+        for (source,name),bs in groups.items():
+            if source!=last_source:
+                self.cards_layout.addWidget(bold(label(source_label(source)),16))
+                last_source=source
             frame=QFrame(); frame.setFrameShape(QFrame.Shape.StyledPanel); v=QVBoxLayout(frame); v.setContentsMargins(14,14,14,14); v.setSpacing(8)
             heading=QHBoxLayout(); logo=provider_logo(name)
             if logo:

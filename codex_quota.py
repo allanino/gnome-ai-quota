@@ -123,7 +123,7 @@ def parse_limits(result):
                 except (OverflowError,ValueError,OSError):
                     pass
             buckets.append(Bucket(group, 'Codex account rate limits reported by the local CLI. ChatGPT may share this allowance on eligible plans.',
-                                  f'{limit_id}:{slot}',kind,kind,1-float(used)/100,False,reset,''))
+                                  f'{limit_id}:{slot}',kind,kind,1-float(used)/100,False,reset,'','codex'))
     if not buckets:
         raise ValueError('Codex returned no rate-limit windows.')
     return buckets
@@ -132,7 +132,7 @@ def parse_limits(result):
 def encode_buckets(buckets):
     return [dict(group=b.group, group_description=b.group_description, id=b.id, name=b.name,
                  window=b.window, fraction=b.fraction, disabled=b.disabled,
-                 reset=b.reset.isoformat() if b.reset else None, description=b.description) for b in buckets]
+                 reset=b.reset.isoformat() if b.reset else None, description=b.description, source=b.source) for b in buckets]
 
 
 def decode_buckets(items):

@@ -35,6 +35,10 @@ def short_name(name):
     return 'O' if name.startswith('OpenAI Codex') else 'G' if 'gemini' in name.lower() else 'C' if 'claude' in name.lower() else name[:3]
 
 
+def source_label(source):
+    return {'antigravity': 'Antigravity', 'codex': 'Codex', 'claude-code': 'Claude Code'}.get(source, source)
+
+
 def history_bins(points, now, hours=6, count=32):
     """Time-aligned bins, latest observation per bin; never interpolate gaps."""
     start = now - hours * 3600
@@ -51,9 +55,9 @@ def panel_groups(buckets, history, now, hours):
     for b in buckets:
         if b.window not in ('weekly', '5h'):
             continue
-        groups.setdefault(b.group, {})[b.window] = b
+        groups.setdefault((b.source, b.group), {})[b.window] = b
     result = []
-    for name, windows in groups.items():
+    for (source, name), windows in groups.items():
         cells = []
         for window in ('weekly', '5h'):
             b = windows.get(window)
@@ -63,7 +67,8 @@ def panel_groups(buckets, history, now, hours):
             cells.append({'window': window, 'fraction': b.fraction, 'disabled': b.disabled,
                           'history': history_bins(history.series(b.key, int(now-hours*3600)), now, hours),
                           'reset': b.reset.isoformat() if b.reset else None})
-        result.append({'name': name, 'short': short_name(name), 'cells': cells})
+        result.append({'name': name, 'short': short_name(name), 'source': source,
+                       'source_label': source_label(source), 'cells': cells})
     return result
 
 

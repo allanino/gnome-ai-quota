@@ -21,6 +21,7 @@ class Bucket:
     disabled: bool
     reset: datetime | None
     description: str
+    source: str = 'antigravity'
 
     @property
     def key(self):

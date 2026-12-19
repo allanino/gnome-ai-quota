@@ -87,7 +87,7 @@ export default class QuotaPanel extends Extension {
         this._dir=GLib.build_filenamev([GLib.get_user_data_dir(),'gnome-ai-quota']);
         this._heartbeat=GLib.build_filenamev([this._dir,'panel-heartbeat']);
         this._snapshot=Gio.File.new_for_path(GLib.build_filenamev([this._dir,'panel-state.json']));
-        this._button=new PanelMenu.Button(0.0,'Antigravity quota',false);
+        this._button=new PanelMenu.Button(0.0,'GNOME AI Quota',false);
         this._box=new St.BoxLayout({style:'spacing: 5px;'}); this._button.add_child(this._box);
         this._detail=new PopupMenu.PopupMenuSection();this._button.menu.addMenuItem(this._detail);
         this._button.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -113,16 +113,21 @@ export default class QuotaPanel extends Extension {
             if(fingerprint===this._last){GLib.file_set_contents(this._heartbeat,new TextEncoder().encode('active'));return;}
             this._last='';this._box.destroy_all_children();this._detail.removeAll();
             if(data.stale)this._box.add_child(label('!', 'color: #f2b45f; font-weight: bold;'));
+            let lastSource=null;
             for(let i=0;i<data.groups.length;i++) {
                 const group=data.groups[i];
                 if(i)this._box.add_child(label('│','color: #89919d;'));
+                if(group.source!==lastSource) {
+                    this._box.add_child(label(group.source_label??group.source,'font-size: 0.85em; font-weight: bold;'));
+                    lastSource=group.source;
+                }
                 this._box.add_child(brandLogo(this,group));
                 for(const cell of group.cells) {
                     this._box.add_child(graphic(cell,data.mode==='sparklines'?'sparklines':'meters',data.stale));
                     if(data.mode==='hybrid')this._box.add_child(label(pct(cell),'font-size: 0.9em;'));
                     const window=cell.window==='weekly'?'Weekly':'5-hour';
                     const reset=cell.reset&&!cell.disabled?` · ${new Date(cell.reset).toLocaleString()}`:'';
-                    const item=new PopupMenu.PopupMenuItem(`${group.name} · ${window}: ${cell.disabled?'Disabled':pct(cell)}${reset}`,{reactive:false});this._detail.addMenuItem(item);
+                    const item=new PopupMenu.PopupMenuItem(`${group.source_label??group.source} · ${group.name} · ${window}: ${cell.disabled?'Disabled':pct(cell)}${reset}`,{reactive:false});this._detail.addMenuItem(item);
                 }
             }
             if(data.mode==='sparklines')this._detail.addMenuItem(new PopupMenu.PopupMenuItem(`History: last ${data.hours} hours · gaps = no enabled samples`,{reactive:false}));
