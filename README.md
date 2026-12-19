@@ -4,7 +4,11 @@ A local GNOME quota monitor for Antigravity CLI and ChatGPT signed-in Codex. It 
 
 ## Screenshots
 
-These dashboard captures use illustrative quota values. They contain no account data.
+GNOME panel with Antigravity and Codex meters:
+
+![GNOME panel showing source labels, provider logos, and quota meters](screenshots/gnome-panel.png)
+
+The panel capture shows live quota percentages. The dashboard captures use illustrative values.
 
 ![Dashboard overview with provider logos and quota bars](screenshots/dashboard-overview.png)
 
