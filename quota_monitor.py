@@ -160,7 +160,7 @@ class Monitor(QMainWindow):
         layout.addLayout(panel_controls)
         self.mode_select.currentIndexChanged.connect(self.change_display); self.hours_select.currentIndexChanged.connect(self.change_display)
         self.refresh_select.valueChanged.connect(self.change_refresh)
-        self.refresh_select.editingFinished.connect(self.finish_refresh_edit)
+        self.refresh_select.lineEdit().returnPressed.connect(self.finish_refresh_edit)
         self.tabs=QTabWidget(); layout.addWidget(self.tabs,1)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); self.cards=QWidget(); self.cards_layout=QVBoxLayout(self.cards); self.cards_layout.setContentsMargins(8,10,8,10); self.cards_layout.setSpacing(12); scroll.setWidget(self.cards); self.tabs.addTab(scroll,'Overview')
         hist=QWidget(); hl=QVBoxLayout(hist); controls=QHBoxLayout(); self.series_select=QComboBox(); self.range_select=QComboBox(); self.range_select.addItems(['24 hours','7 days','30 days','90 days']); self.range_select.setCurrentIndex(1); controls.addWidget(self.series_select,1); controls.addWidget(self.range_select); hl.addLayout(controls); self.chart=HistoryChart(); hl.addWidget(self.chart,1); hl.addWidget(muted(label('Successful observations only. Disabled buckets and long sampling gaps are not connected. History stays on this computer (90 days).',True))); self.tabs.addTab(hist,'History')
@@ -405,7 +405,7 @@ class Monitor(QMainWindow):
 
     def finish_refresh_edit(self):
         self.refresh_select.lineEdit().deselect()
-        self.refresh_select.clearFocus()
+        self.refresh_button.setFocus()
 
     def update_visual_panel(self, now, stale):
         ts=now.timestamp()
