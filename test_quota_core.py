@@ -59,9 +59,36 @@ class CoreTests(unittest.TestCase):
             history=History(Path(d)/'history.sqlite3'); now=2_000_000_000
             history.record(self.buckets,now-91*86400); history.record(self.buckets,now-300); history.record(self.buckets,now)
             self.assertEqual(len(history.keys()),4)
+            self.assertTrue(all(k[0]=='antigravity' for k in history.keys()))
             points=history.series(self.buckets[1].key,0)
             self.assertEqual(len(points),2); self.assertEqual(points[1][2],1)
             history.record(self.buckets,now); self.assertEqual(len(history.series(self.buckets[0].key,0)),2)
+            # Same group and bucket id under another source must stay distinct.
+            other=replace(self.buckets[0],source='claude-code',fraction=.5)
+            history.record([other],now)
+            self.assertEqual(len(history.keys()),5)
+            self.assertEqual(history.series(self.buckets[0].key,now)[0][1],0)
+            self.assertEqual(history.series(other.key,now)[0][1],.5)
+            history.close()
+    def test_history_migration(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as d:
+            db=Path(d)/'history.sqlite3'; conn=sqlite3.connect(db)
+            conn.execute('''CREATE TABLE samples (
+                observed INTEGER NOT NULL, group_name TEXT NOT NULL, bucket_id TEXT NOT NULL,
+                bucket_name TEXT NOT NULL, window TEXT NOT NULL, fraction REAL,
+                disabled INTEGER NOT NULL, reset TEXT,
+                PRIMARY KEY (observed, group_name, bucket_id))''')
+            conn.executemany('INSERT INTO samples VALUES (?,?,?,?,?,?,?,?)', [
+                (1000,'Gemini Models','gemini-weekly','Weekly','weekly',.4,0,None),
+                (1000,'OpenAI Codex','codex:5h','5h','5h',.8,0,None)])
+            conn.commit(); conn.close()
+            history=History(db)
+            self.assertEqual(history.keys(),[
+                ('antigravity','Gemini Models','gemini-weekly'),
+                ('codex','OpenAI Codex','codex:5h')])
+            self.assertEqual(history.series(('antigravity','Gemini Models','gemini-weekly'),0),[(1000,.4,0)])
+            self.assertEqual(history.series(('codex','OpenAI Codex','codex:5h'),0),[(1000,.8,0)])
             history.close()
 
 if __name__=='__main__': unittest.main()

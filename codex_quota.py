@@ -71,7 +71,7 @@ def read_limits(binary):
         raise RuntimeError('Codex app-server timed out.')
     try:
         request(1, 'initialize', {'clientInfo': {'name':'gnome_ai_quota',
-                'title':'GNOME AI Quota','version':'1.5'}, 'capabilities':None})
+                'title':'GNOME AI Quota','version':'1.6'}, 'capabilities':None})
         send({'method':'initialized'})
         account = request(2, 'account/read', {'refreshToken':False}) or {}
         if (account.get('account') or {}).get('type') != 'chatgpt':

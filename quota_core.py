@@ -25,7 +25,7 @@ class Bucket:
 
     @property
     def key(self):
-        return self.group, self.id
+        return self.source, self.group, self.id
 
 
 def parse_usage(raw: str) -> list[Bucket]:
@@ -125,24 +125,43 @@ class History:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         self.db.execute('''CREATE TABLE IF NOT EXISTS samples (
-            observed INTEGER NOT NULL, group_name TEXT NOT NULL, bucket_id TEXT NOT NULL,
+            observed INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'antigravity',
+            group_name TEXT NOT NULL, bucket_id TEXT NOT NULL,
             bucket_name TEXT NOT NULL, window TEXT NOT NULL, fraction REAL,
             disabled INTEGER NOT NULL, reset TEXT,
-            PRIMARY KEY (observed, group_name, bucket_id))''')
-        self.db.execute('CREATE INDEX IF NOT EXISTS by_bucket ON samples(group_name,bucket_id,observed)')
+            PRIMARY KEY (observed, source, group_name, bucket_id))''')
+        columns = {row[1] for row in self.db.execute('PRAGMA table_info(samples)').fetchall()}
+        if 'source' not in columns:
+            with self.db:
+                self.db.execute('''CREATE TABLE samples_new (
+                    observed INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'antigravity',
+                    group_name TEXT NOT NULL, bucket_id TEXT NOT NULL,
+                    bucket_name TEXT NOT NULL, window TEXT NOT NULL, fraction REAL,
+                    disabled INTEGER NOT NULL, reset TEXT,
+                    PRIMARY KEY (observed, source, group_name, bucket_id))''')
+                self.db.execute('''INSERT OR REPLACE INTO samples_new
+                    (observed, source, group_name, bucket_id, bucket_name, window, fraction, disabled, reset)
+                    SELECT observed,
+                           CASE WHEN group_name LIKE 'OpenAI Codex%' THEN 'codex' ELSE 'antigravity' END,
+                           group_name, bucket_id, bucket_name, window, fraction, disabled, reset
+                    FROM samples''')
+                self.db.execute('DROP TABLE samples')
+                self.db.execute('ALTER TABLE samples_new RENAME TO samples')
+                self.db.execute('DROP INDEX IF EXISTS by_bucket')
+        self.db.execute('CREATE INDEX IF NOT EXISTS by_bucket ON samples(source,group_name,bucket_id,observed)')
         self.db.commit()
 
     def record(self, buckets, observed):
         with self.db:
-            self.db.executemany('INSERT OR REPLACE INTO samples VALUES (?,?,?,?,?,?,?,?)', [
-                (observed,b.group,b.id,b.name,b.window,b.fraction,int(b.disabled),b.reset.isoformat() if b.reset else None) for b in buckets])
+            self.db.executemany('INSERT OR REPLACE INTO samples VALUES (?,?,?,?,?,?,?,?,?)', [
+                (observed,b.source,b.group,b.id,b.name,b.window,b.fraction,int(b.disabled),b.reset.isoformat() if b.reset else None) for b in buckets])
             self.db.execute('DELETE FROM samples WHERE observed < ?', (observed - 90*86400,))
 
     def keys(self):
-        return self.db.execute('SELECT DISTINCT group_name,bucket_id FROM samples ORDER BY group_name,bucket_id').fetchall()
+        return self.db.execute('SELECT DISTINCT source,group_name,bucket_id FROM samples ORDER BY source,group_name,bucket_id').fetchall()
 
     def series(self, key, since):
-        return self.db.execute('SELECT observed,fraction,disabled FROM samples WHERE group_name=? AND bucket_id=? AND observed>=? ORDER BY observed', (*key,since)).fetchall()
+        return self.db.execute('SELECT observed,fraction,disabled FROM samples WHERE source=? AND group_name=? AND bucket_id=? AND observed>=? ORDER BY observed', (*key,since)).fetchall()
 
     def close(self):
         self.db.close()

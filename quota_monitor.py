@@ -12,17 +12,17 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer, QProcess, QProcessEnvironment, QRectF, QPointF, QLockFile, QStandardPaths
+from PyQt6.QtCore import Qt, QTimer, QProcess, QProcessEnvironment, QRectF, QPointF, QLockFile, QSize, QStandardPaths
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QPalette
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 from quota_core import History, countdown, data_dir, parse_usage, restored, panel_summary
 from panel_visual import MODES, HOURS, read_settings, read_refresh_seconds, read_provider_settings, atomic_json, panel_groups, graphical_active, source_label
 from codex_quota import decode_buckets, PREFIX
 
 UTC = timezone.utc
-VERSION = "1.5"
+VERSION = "1.6"
 PANEL_RETRY_MS = 15 * 1000
 PANEL_START_TIMEOUT_MS = 10 * 1000
 LOG = logging.getLogger("gnome-ai-quota")
@@ -108,7 +108,10 @@ def icon_for(buckets, stale=False):
 
 class HistoryChart(QWidget):
     def __init__(self):
-        super().__init__(); self.setMinimumHeight(260); self.points=[]; self.days=7
+        super().__init__(); self.setMinimumHeight(0); self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding); self.points=[]; self.days=7
+
+    def sizeHint(self):
+        return QSize(400,240)
 
     def update_data(self, points, days):
         self.points=points; self.days=days; self.update()
@@ -143,7 +146,7 @@ class Monitor(QMainWindow):
     def __init__(self, history, start_hidden=False):
         super().__init__(); self.history=history; self.buckets=[]; self.ag_buckets=[]; self.codex_buckets=[]; self.codex_problem="Waiting for Codex"; self.codex_last_ok=None; self.last_ok=None; self.error=None; self.rows=[]; self.reset_attempts=set(); self.busy=False; self.quitting=False; self.icon_state=None; self.timed_out_flag=False
         self.folder=data_dir(); self.mode,self.hours=read_settings(self.folder); self.refresh_seconds=read_refresh_seconds(self.folder); self.providers=read_provider_settings(self.folder); self.codex_problem='Waiting for Codex' if self.providers['codex']['enabled'] else 'Disabled'; self.graphical=False; self.visual_cache=None; self.visual_groups=[]; self.last_publish=0
-        self.setWindowTitle(f'{APP_NAME} v{VERSION}'); self.resize(760,650); self.setMinimumSize(520,420)
+        self.setWindowTitle(f'{APP_NAME} v{VERSION}'); self.resize(760,680); self.setMinimumSize(520,540)
         root=QWidget(); self.setCentralWidget(root); layout=QVBoxLayout(root); layout.setContentsMargins(20,18,20,16); layout.setSpacing(12)
         head=QHBoxLayout(); head.addWidget(bold(label(APP_NAME),19)); head.addStretch(); self.refresh_button=QPushButton('Refresh now'); self.refresh_button.clicked.connect(self.refresh); head.addWidget(self.refresh_button); layout.addLayout(head)
         self.status=label('Waiting for official CLI…',True); layout.addWidget(self.status)
@@ -177,8 +180,8 @@ class Monitor(QMainWindow):
         layout.addLayout(provider_controls)
         self.tabs=QTabWidget(); layout.addWidget(self.tabs,1)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); self.cards=QWidget(); self.cards_layout=QVBoxLayout(self.cards); self.cards_layout.setContentsMargins(8,10,8,10); self.cards_layout.setSpacing(12); scroll.setWidget(self.cards); self.tabs.addTab(scroll,'Overview')
-        hist=QWidget(); hl=QVBoxLayout(hist); controls=QHBoxLayout(); self.series_select=QComboBox(); self.range_select=QComboBox(); self.range_select.addItems(['24 hours','7 days','30 days','90 days']); self.range_select.setCurrentIndex(1); controls.addWidget(self.series_select,1); controls.addWidget(self.range_select); hl.addLayout(controls); self.chart=HistoryChart(); hl.addWidget(self.chart,1); hl.addWidget(muted(label('Successful observations only. Disabled buckets and long sampling gaps are not connected. History stays on this computer (90 days).',True))); self.tabs.addTab(hist,'History')
-        self.series_select.currentIndexChanged.connect(self.update_chart); self.range_select.currentIndexChanged.connect(self.update_chart); self.tabs.currentChanged.connect(self.update_chart)
+        hist=QWidget(); hl=QVBoxLayout(hist); controls=QHBoxLayout(); self.source_select=QComboBox(); self.series_select=QComboBox(); self.range_select=QComboBox(); self.range_select.addItems(['24 hours','7 days','30 days','90 days']); self.range_select.setCurrentIndex(1); controls.addWidget(self.source_select); controls.addWidget(self.series_select,1); controls.addWidget(self.range_select); hl.addLayout(controls); self.chart=HistoryChart(); hl.addWidget(self.chart,1); note=muted(label('Successful observations only. Disabled buckets and long sampling gaps are not connected. History stays on this computer (90 days).',True)); note.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Minimum); hl.addWidget(note); self.tabs.addTab(hist,'History')
+        self.source_select.currentIndexChanged.connect(self.change_history_source); self.series_select.currentIndexChanged.connect(self.update_chart); self.range_select.currentIndexChanged.connect(self.update_chart); self.tabs.currentChanged.connect(self.update_chart)
         layout.addWidget(muted(label('Sources: Antigravity CLI and Codex app-server · Local time',True)))
         self.tray=QSystemTrayIcon(icon_for([]),self); self.tray.setToolTip(APP_NAME); self.menu=QMenu(); self.tray_summary=self.menu.addAction('Waiting for quota data…'); self.tray_summary.setEnabled(False); self.menu.addSeparator()
         open_action=self.menu.addAction('Open dashboard'); open_action.triggered.connect(self.show_dashboard); self.tray_refresh=self.menu.addAction('Refresh now'); self.tray_refresh.triggered.connect(self.refresh); self.menu.addSeparator(); quit_action=self.menu.addAction('Quit'); quit_action.triggered.connect(self.quit); self.tray.setContextMenu(self.menu); self.tray.activated.connect(self.tray_activated); self.tray.show()
@@ -527,10 +530,32 @@ class Monitor(QMainWindow):
             if due: self.reset_attempts.update(due); self.refresh()
 
     def populate_history(self):
-        current=self.series_select.currentData(); self.series_select.blockSignals(True); self.series_select.clear()
-        keys=self.history.keys(); names={b.key:b.name for b in self.buckets}
-        for key in keys: self.series_select.addItem(f'{key[0]} · {names.get(key,key[1])}',key)
-        preferred=next((i for i,k in enumerate(keys) if 'gemini' in k[0].lower() and 'weekly' in k[1]),next((i for i,k in enumerate(keys) if 'weekly' in k[1]),0)); idx=keys.index(current) if current in keys else preferred; self.series_select.setCurrentIndex(idx if keys else -1); self.series_select.blockSignals(False)
+        current_source=self.source_select.currentData(); current_key=self.series_select.currentData()
+        keys=self.history.keys()
+        sources=list(dict.fromkeys(k[0] for k in keys))
+        self.source_select.blockSignals(True); self.source_select.clear()
+        for source in sources: self.source_select.addItem(source_label(source),source)
+        if current_source in sources: self.source_select.setCurrentIndex(sources.index(current_source))
+        elif current_key and current_key[0] in sources: self.source_select.setCurrentIndex(sources.index(current_key[0]))
+        else: self.source_select.setCurrentIndex(0 if sources else -1)
+        self.source_select.blockSignals(False)
+        self.populate_history_series(keys,current_key)
+
+    def populate_history_series(self, keys=None, current=None):
+        if keys is None: keys=self.history.keys()
+        if current is None: current=self.series_select.currentData()
+        source=self.source_select.currentData()
+        filtered=[k for k in keys if k[0]==source] if source else []
+        names={b.key:b.name for b in self.buckets}
+        self.series_select.blockSignals(True); self.series_select.clear()
+        for key in filtered: self.series_select.addItem(f'{key[1]} · {names.get(key,key[2])}',key)
+        preferred=next((i for i,k in enumerate(filtered) if 'gemini' in k[1].lower() and 'weekly' in k[2]),next((i for i,k in enumerate(filtered) if 'weekly' in k[2]),0))
+        idx=filtered.index(current) if current in filtered else preferred
+        self.series_select.setCurrentIndex(idx if filtered else -1)
+        self.series_select.blockSignals(False)
+
+    def change_history_source(self,*_):
+        self.populate_history_series(); self.update_chart()
 
     def update_chart(self,*_):
         key=self.series_select.currentData(); days=[1,7,30,90][max(0,self.range_select.currentIndex())]; points=self.history.series(key,int(time.time())-days*86400) if key else []; self.chart.update_data(points,days)
